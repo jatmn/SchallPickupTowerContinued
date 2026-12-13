@@ -1,0 +1,2 @@
+  Optimizations:
+    - When the shared pickup budget runs out, each tower keeps its place in its own search results and resumes on its next turn.

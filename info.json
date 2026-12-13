@@ -1,12 +1,13 @@
 {
-  "name": "SchallPickupTower",
-  "version": "2.0.1",
-  "title": "Schall Pickup Tower",
-  "author": "Schallfalke",
+  "name": "SchallPickupTowerContinued",
+  "version": "2.1.0",
+  "date": "2026-12-13",
+  "title": "Schall Pickup Tower Continued",
+  "author": "Schallfalke, jatmn",
   "email": "",
-  "homepage": "https://mods.factorio.com/mod/SchallPickupTower",
+  "homepage": "https://github.com/jatmn/SchallPickupTowerContinued",
   "contact": "",
-  "description": "Adds buildings that automatically collect items on ground.",
-  "factorio_version": "2.0",
-  "dependencies": ["base >= 2.0.0"]
+  "description": "Continues Schallfalke’s pickup towers for Factorio 2.1. Collect loose items on each planet with a shared per-tick budget.",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1.10", "! SchallPickupTower"]
 }
