@@ -16,6 +16,8 @@ end
 local function forget(tower)
   storage.towers[tower.id] = nil
   storage.by_radar[tower.radar_id] = nil
+  -- Factorio keeps one registration per object until destruction. Reattaching
+  -- a live chest after teleport or rebuild returns the same registration ID.
   storage.destroyed[tower.base_registration] = nil
   storage.destroyed[tower.radar_registration] = nil
   ranges.remove(tower)

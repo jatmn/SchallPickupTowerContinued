@@ -38,18 +38,18 @@ An unwired tower takes whatever fits. With a circuit connection, the tower reads
 
 **Ground stacks per tick (all surfaces)** defaults to 256. Lower it to reduce per-tick work or raise it to empty large piles sooner. A ground stack can contain many items. The setting limits stacks examined, including rejected items, across the whole save. Chest capacity, power and scan intervals still apply.
 
-A powered [sector scan](https://lua-api.factorio.com/latest/events.html#on_sector_scanned) queues the paired tower once. The worker rotates between towers, runs at most eight batches per tick, and unregisters itself when idle. It skips full chests and satisfied requests. [Filtered surface searches](https://lua-api.factorio.com/latest/classes/LuaSurface.html#find_entities_filtered) split crowded areas so rejected stacks cannot permanently hide later matches. At tile scale, an oversized result is consumed across ticks.
+A powered [sector scan](https://lua-api.factorio.com/latest/events.html#on_sector_scanned) queues the paired tower once. The worker rotates between towers, runs at most eight batches per tick, and unregisters itself when idle. It skips full chests and satisfied requests. [Filtered surface searches](https://lua-api.factorio.com/latest/classes/LuaSurface.html#find_entities_filtered) split crowded areas so rejected stacks cannot permanently hide later matches. A tower that runs out of time partway through a search resumes its list on the next turn. Only results larger than the full stack budget cause a split. At tile scale, an oversized result is consumed across ticks.
 
 The engine handles [inventory transfers](https://lua-api.factorio.com/latest/classes/LuaInventory.html#transfer_from_stack), including special item data and partial fits. A request smaller than a stack uses the [amount-limited slot transfer](https://lua-api.factorio.com/latest/classes/LuaItemStack.html#transfer_stack) within the chest bar. Factorio added inventory transfers in 2.1.7 and fixed a ground-item crash in 2.1.10, the minimum supported version. See the 2.1.10 entry in Factorio’s bundled changelog.
 
 ### Five-planet benchmark
 
-The [load scenario](tests/scenarios/load/control.lua) places 3,000 single iron plates and one powered tier I tower on each of Nauvis, Vulcanus, Fulgora, Gleba and Aquilo. All five radars finish together. Both versions collected all 15,000 plates. The port finished 63 ticks after the first scan, about 1.05 seconds at 60 UPS.
+The [load scenario](tests/scenarios/load/control.lua) places 3,000 single iron plates and one powered tier I tower on each of Nauvis, Vulcanus, Fulgora, Gleba and Aquilo. All five radars finish together. Both versions collected all 15,000 plates. The port finished 61 ticks after the first scan, about 1.02 seconds at 60 UPS.
 
 | Factorio 2.1.25 headless | Peak items moved in one tick | Median worst tick | Median mean tick |
 | --- | ---: | ---: | ---: |
 | Original 2.0.1 with only the Factorio version check adjusted | 15,000 | 52.462 ms | 0.569 ms |
-| 2.1.0 with the default budget | 256 | 1.544 ms | 0.449 ms |
+| Continued with the default budget | 256 | 1.646 ms | 0.448 ms |
 
 Measurements cover whole simulation updates on a Ryzen 9 6900HX with five 220-tick benchmark runs per version, seed 12345, starting at tick 1700. These are synthetic maps with no connected players. Factory size, other mods and hardware affect actual tick times. At 60 UPS the whole game has about 16.67 ms per tick.
 
@@ -61,9 +61,9 @@ Run the scenarios with Factorio headless 2.1.24 or newer, which supports `--test
 FACTORIO=/path/to/factorio/bin/x64/factorio tests/run.sh build/dist/*.zip
 ```
 
-Tests cover the base game, five Space Age planets, all four tier settings, range boundaries, powered timing, overlapping towers, circuit limits, inventory bars, quality, spoilage, equipment, blueprints, cloning, cleanup, teleports and cursor overlays.
+Tests cover the base game, five Space Age planets, all four tier settings, range boundaries, powered timing, overlapping towers, circuit limits, inventory bars, quality, spoilage, equipment, blueprints, cloning, cleanup, repeated teleports, cursor placement, range previews and pickups that share a tick.
 
-To reproduce the timing measurement, enable the mod and the `tests` directory as a separate mod named `TowerTests`. Start the `TowerTests/load` scenario on a local headless multiplayer instance with auto-pause disabled and seed 12345. The scenario saves `tower-load.zip` before pickup and `tower-mid.zip` during a multi-tick pickup. Stop the instance and use its mod directory for both commands.
+To reproduce the timing measurement, enable the mod and the `tests` directory as a separate mod named `TowerTests`. Ensure the headless write directory contains a `saves/` folder. Start the `TowerTests/load` scenario on a local headless multiplayer instance with auto-pause disabled and seed 12345. The scenario saves `tower-load.zip` before pickup and `tower-mid.zip` during a multi-tick pickup. Stop the instance and use its mod directory for both commands.
 
 ```sh
 factorio --benchmark /path/to/tower-load.zip --benchmark-ticks 220 --benchmark-runs 5

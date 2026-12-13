@@ -137,7 +137,7 @@ local function split(areas, box)
   areas[#areas + 1] = { { mx, my }, { right, bottom } }
 end
 
-local function page(job, chest, inv, budget)
+local function page(job, chest, inv, budget, page_size)
   local items, first = job.items, job.first or 1
   if not items then
     local box = table.remove(job.areas)
@@ -145,12 +145,14 @@ local function page(job, chest, inv, budget)
     -- Scripted drops may coincide exactly. At tile scale take one snapshot
     -- and consume it over multiple ticks, so even identical positions terminate.
     if box[2][1] - box[1][1] > 1 then
-      query.limit = budget + 1
+      -- Size the search independently of earlier towers. A partial tick can
+      -- resume the same page without subdividing an uncrowded area.
+      query.limit = page_size + 1
     end
     items = chest.surface.find_entities_filtered(query)
-    if #items > budget and query.limit then
+    if query.limit and #items == query.limit then
       split(job.areas, box)
-      items[budget + 1] = nil
+      items[query.limit] = nil
     end
   end
 
@@ -172,7 +174,7 @@ local function page(job, chest, inv, budget)
   return last - first + 1, job.items ~= nil or #job.areas > 0
 end
 
-local function step(job, budget)
+local function step(job, budget, page_size)
   local tower = job.tower
   local chest = tower.chest
   if not chest.valid or not tower.radar.valid or storage.towers[tower.id] ~= tower then
@@ -181,7 +183,7 @@ local function step(job, budget)
   local inv = chest.get_inventory(defines.inventory.chest)
   local used, more = 0, false
   if not inv.is_full() and (job.areas or begin(job, chest)) then
-    used, more = page(job, chest, inv, budget)
+    used, more = page(job, chest, inv, budget, page_size)
   end
   if not more and job.totals then
     show_totals(chest, inv, job.totals)
@@ -197,12 +199,13 @@ end
 
 local function work()
   local q = storage.queue
-  local budget = settings.global["Schall-PT-scan-budget"].value
+  local page_size = settings.global["Schall-PT-scan-budget"].value
+  local budget = page_size
   for _ = 1, 8 do
     local job = q[q.head]
     q[q.head] = nil
     q.head = q.head + 1
-    local used, more = step(job, budget)
+    local used, more = step(job, budget, page_size)
     if more then
       push(q, job)
     else

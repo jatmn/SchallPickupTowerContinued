@@ -4,12 +4,13 @@ Date: 2026-12-13
   Changes:
     - Renamed the port to Schall Pickup Tower Continued. Disable the original mod before loading an existing save.
     - Ported to Factorio 2.1.10 and later in the 2.1 series. Space Age is optional.
-    - Circuit requests now distinguish quality and stop at the requested quantity.
+    - Circuit requests now distinguish item quality.
   Optimisations:
     - Spread large pickups over multiple ticks using a shared, configurable stack budget.
     - Pair each chest with its radar and show range overlays only to active viewers.
   Bugfixes:
-    - Preserve leftovers, equipment, spoilage and item data during partial transfers.
+    - Leave excess items on the ground when a circuit request needs only part of a stack.
+    - Preserve equipment, spoilage and item data during partial transfers.
     - Repair incomplete towers when loading a previous version and leave unrelated radars alone.
 ---------------------------------------------------------------------------------------------------
 Version: 2.0.1

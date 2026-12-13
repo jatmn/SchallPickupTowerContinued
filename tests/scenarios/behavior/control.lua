@@ -34,6 +34,15 @@ local function setup()
     }))
   end
 
+  local player = game.get_player(1)
+  assert(player.cursor_stack.set_stack({ name = name, count = 1 }))
+  local pos = { x = 4, y = -2 }
+  assert(player.can_build_from_cursor({ position = pos }))
+  player.build_from_cursor({ position = pos })
+  local placed = assert(s.find_entity(name, pos))
+  assert(placed.position.x == pos.x and placed.position.y == pos.y and s.find_entity(upper, pos))
+  placed.destroy({ raise_destroy = true })
+
   local _, bar = tower(0)
   bar.set_bar(2)
   bar.insert({ name = "iron-plate", count = 93 })
@@ -84,6 +93,12 @@ local function setup()
   assert(other.valid and not s.find_entity(upper, { 400, 0 }))
   other.destroy()
   local silent = tower(408)
+  storage.registration = script.register_on_object_destroyed(silent)
+  storage.destroyed = 0
+  for _, x in ipairs({ 412, 408, 412, 408 }) do
+    assert(silent.teleport({ x, 0 }, nil, true))
+    assert(script.register_on_object_destroyed(silent) == storage.registration)
+  end
   silent.destroy()
   local repair = tower(416)
   assert(repair.teleport({ 420, 0 }, nil, true))
@@ -92,6 +107,12 @@ local function setup()
   assert(game.get_player(1).cursor_stack.set_stack({ name = name, count = 1 }))
 end
 
+script.on_event(defines.events.on_object_destroyed, function(e)
+  if e.registration_number == storage.registration then
+    storage.destroyed = storage.destroyed + 1
+  end
+end)
+
 script.on_event(defines.events.on_tick, function(e)
   local s = game.surfaces[1]
   local player = game.get_player(1)
@@ -99,6 +120,7 @@ script.on_event(defines.events.on_tick, function(e)
     setup()
   end
   if e.tick == 5 then
+    assert(storage.destroyed == 1 and not s.find_entity(upper, { 412, 0 }))
     assert(not s.find_entity(upper, { 408, 0 }) and s.find_entity(upper, { 420, 0 }))
     assert(count_views() == 7, "expected 7 views, got " .. count_views())
     player.cursor_stack.clear()

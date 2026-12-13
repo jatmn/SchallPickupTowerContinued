@@ -18,6 +18,7 @@ scenario() {
 }
 
 scenario behavior
+scenario budget
 scenario load
 for tier in 1 2 3 4; do
   rm -f "$work/mod-settings.dat"
@@ -32,4 +33,5 @@ cat > "$work/mod-list.json" <<'JSON'
 {"name":"TowerTests","enabled":true}]}
 JSON
 scenario behavior
+scenario budget
 scenario load

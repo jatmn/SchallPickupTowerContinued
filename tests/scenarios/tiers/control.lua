@@ -15,6 +15,8 @@ script.on_event(defines.events.on_tick, function(e)
       local name = "Schall-pickup-tower-R" .. radius
       assert((prototypes.entity[name] ~= nil) == (tier <= max))
       if tier <= max then
+        local preview = assert(prototypes.entity[name].radius_visualisation_specification)
+        assert(preview.draw_in_cursor and preview.distance == radius)
         assert(prototypes.recipe[name] and prototypes.technology["Schall-pickup-tower-" .. tier])
         s.request_to_generate_chunks({ x, 0 }, 5)
         s.force_generate_chunk_requests()

@@ -1,0 +1,2 @@
+  Optimizations:
+    - Reuse search results when towers share a tick so each tower can finish collecting without searching the same area again.
