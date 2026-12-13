@@ -1,0 +1,38 @@
+name: Package
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build and validate the addon ZIP
+        env:
+          RELEASE_PR: >-
+            ${{ github.event_name == 'pull_request' &&
+                github.event.pull_request.head.ref == 'release-please--branches--main' &&
+                github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          python3 tools/package.py
+          if [ "$RELEASE_PR" = true ]; then
+            python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
+          else
+            python3 tools/validate_package.py
+          fi
+      - name: Attach addon and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pickup-tower-${{ github.sha }}
+          path: |
+            build/dist/*.zip
+            build/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7

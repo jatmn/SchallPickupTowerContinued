@@ -1,0 +1,5 @@
+# Check Python syntax and undefined names in the repository tooling.
+target-version = "py312"
+
+[lint]
+select = ["E9", "F"]

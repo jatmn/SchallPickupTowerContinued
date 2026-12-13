@@ -1,0 +1,294 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing stable tag to retry publishing (blank: run release-please)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stable-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && inputs.tag == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: Require the dedicated release credential
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          if [ -z "$RELEASE_TOKEN" ]; then
+            echo '::error::Configure RELEASE_PLEASE_TOKEN as described in docs/maintainers/releases.md.'
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+      # Check before preflight so a superseded push does not run expensive packaging.
+      - name: Stop when this run is no longer the main tip
+        id: tip_early
+        run: |
+          # The setup PR leaves the unmodified upstream mod on main.
+          if [ "$(jq -r .name info.json)" = SchallPickupTower ]; then
+            echo "::notice::Waiting for the Continued port before preparing releases."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          read_main_tip() {
+            local output
+            if ! output="$(git ls-remote --exit-code origin refs/heads/main)"; then
+              echo "::error::Could not read origin/main (git ls-remote failed)." >&2
+              exit 1
+            fi
+            printf '%s\n' "${output%%$'\t'*}"
+          }
+          main="$(read_main_tip)"
+          if [ "$main" != "$GITHUB_SHA" ]; then
+            echo "::notice::Main advanced from $GITHUB_SHA to $main. A newer workflow run will prepare its notes."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check release metadata before creating tags
+        if: steps.tip_early.outputs.current == 'true'
+        id: preflight
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          main="$(git rev-parse HEAD)"
+          echo "main=$main" >> "$GITHUB_OUTPUT"
+          python3 tools/package.py
+          python3 tools/validate_package.py
+          version="$(cat .github/version.txt)"
+          tag="v$version"
+          status=0
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || status=$?
+          case "$status" in
+            0) exit 0 ;;
+            2) ;;
+            *) exit "$status" ;;
+          esac
+          # Release Please tags the merged PR, even when main already has notes for the next release.
+          # Filter labels after the direct listing so GitHub Search indexing cannot hide the merge.
+          merge_sha="$(gh pr list --base main --head release-please--branches--main \
+            --state merged --json labels,mergeCommit,isCrossRepository |
+            jq -r '[.[] | select(.isCrossRepository == false and any(.labels[]; .name == "autorelease: pending"))]
+              [0].mergeCommit.oid // empty')"
+          # The imported port starts at 2.1.0 without a GitHub release. Only
+          # this untagged baseline can precede the first release PR.
+          if [ -z "$merge_sha" ] && [ "$version" = 2.1.0 ]; then
+            tags="$(git ls-remote --tags --refs origin 'refs/tags/v*')"
+            if [ -z "$tags" ]; then
+              echo "::notice::Preparing the first release from the 2.1.0 baseline."
+              exit 0
+            fi
+          fi
+          if [ -z "$merge_sha" ]; then
+            echo "::error::Could not identify the merged release PR for $tag."
+            exit 1
+          fi
+          git merge-base --is-ancestor "$merge_sha" "$main"
+          git checkout --detach "$merge_sha"
+          output="$(mktemp -d "$RUNNER_TEMP/release-package.XXXXXX")"
+          trap 'rm -rf -- "$output"' EXIT
+          python3 tools/package.py --output "$output"
+          python3 tools/validate_package.py --output "$output" --tag "$tag"
+          git checkout --detach "$main"
+      # Preflight can be slow. Re-read the tip before Release Please mutates branches or tags.
+      - name: Stop when this run is no longer the main tip
+        if: steps.tip_early.outputs.current == 'true'
+        id: tip
+        run: |
+          read_main_tip() {
+            local output
+            if ! output="$(git ls-remote --exit-code origin refs/heads/main)"; then
+              echo "::error::Could not read origin/main (git ls-remote failed)." >&2
+              exit 1
+            fi
+            printf '%s\n' "${output%%$'\t'*}"
+          }
+          main="$(read_main_tip)"
+          if [ "$main" != "$GITHUB_SHA" ]; then
+            echo "::notice::Main advanced from $GITHUB_SHA to $main. A newer workflow run will prepare its notes."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        id: release
+        if: steps.tip.outputs.current == 'true'
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          target-branch: main
+          config-file: .github/release-please-config.json
+          manifest-file: .github/release-please-manifest.json
+      - name: Finalize player notes on the verified release branch
+        if: steps.tip.outputs.current == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          MAIN_SHA: ${{ steps.preflight.outputs.main }}
+          EXPECT_RELEASE_PR: ${{ steps.release.outputs.prs_created == 'true' }}
+        run: |
+          branch=release-please--branches--main
+          pr_head() {
+            gh pr list --base main --head "$branch" --state open \
+              --json headRefOid,isCrossRepository \
+              --jq '[.[] | select(.isCrossRepository == false)][0].headRefOid // empty'
+          }
+          for attempt in {1..12}; do
+            head="$(pr_head)"
+            if [ -n "$head" ]; then
+              if git fetch --no-tags origin "refs/heads/$branch" &&
+                 [ "$(git rev-parse FETCH_HEAD)" = "$head" ]; then
+                break
+              fi
+            elif [ "$attempt" -eq 1 ] && [ "$EXPECT_RELEASE_PR" != true ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 12 ]; then
+              echo '::error::Could not verify the release PR head.'
+              exit 1
+            fi
+            echo "Waiting for GitHub to report a matching release PR and branch head (attempt $attempt)"
+            sleep 5
+          done
+          # bash -e does not fail a pipeline when ls-remote fails and cut succeeds.
+          # Check ls-remote itself. A different tip is a delayed run; a failed
+          # lookup is an error. This is before notes are copied.
+          read_main_tip() {
+            local output
+            if ! output="$(git ls-remote --exit-code origin refs/heads/main)"; then
+              echo "::error::Could not read origin/main (git ls-remote failed)." >&2
+              exit 1
+            fi
+            printf '%s\n' "${output%%$'\t'*}"
+          }
+          main="$(read_main_tip)"
+          if [ "$main" != "$GITHUB_SHA" ]; then
+            echo "::notice::Main advanced. The newer main run will prepare its notes."
+            exit 0
+          fi
+          # always-update makes Release Please rebuild this branch from main on
+          # every push, including a docs/chore commit whose generated notes do not
+          # change. Exit status 1 means this head is not an ancestor of that
+          # commit: do not fail. The next refresh that moves the release branch
+          # onto this main commit stamps the pending date and folds fragments.
+          # Any other status is a git error, not a stale branch.
+          if git merge-base --is-ancestor "$MAIN_SHA" "$head"; then
+            :
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then
+              echo "::error::Could not compare release head $head with main commit $MAIN_SHA (git merge-base exited $status)."
+              exit 1
+            fi
+            echo "::notice::Release PR is not based on this main commit. Fragments and the pending date are applied on the next Release Please refresh of that branch."
+            exit 0
+          fi
+          # The bot branch may update release metadata and remove consumed notes.
+          # All other files must match the trusted main revision before checkout.
+          git diff --quiet "$MAIN_SHA" "$head" -- . \
+            ':(exclude)info.json' ':(exclude)changelog.txt' \
+            ':(exclude).github/version.txt' \
+            ':(exclude).github/release-please-manifest.json' \
+            ':(exclude)docs/CHANGELOG.md' ':(exclude)changelog/unreleased'
+          git diff --quiet --no-renames --diff-filter=d "$MAIN_SHA" "$head" -- changelog/unreleased
+          for path in info.json changelog.txt .github/version.txt .github/release-please-manifest.json docs/CHANGELOG.md; do
+            entry="$(git ls-tree "$head" -- "$path")"
+            if [ -n "$entry" ] && [[ "$entry" != '100644 blob '* ]]; then
+              echo "Release data must be a regular file: $path" >&2
+              exit 1
+            fi
+          done
+          test "$(git rev-parse HEAD)" = "$MAIN_SHA"
+          # An older run whose commit is no longer the tip of main must not
+          # copy that commit's notes onto a release branch refreshed from later main.
+          main="$(read_main_tip)"
+          if [ "$main" != "$GITHUB_SHA" ]; then
+            echo "::notice::Main advanced. The newer main run will prepare its notes."
+            exit 0
+          fi
+          # Copy main's notes as ordinary files. Skip placeholders. The release
+          # branch's copies are not the notes that get folded. NUL records keep
+          # a Git-quoted name such as café.txt intact. The listing is a checked
+          # file: process substitution would hide a failed ls-tree and look like
+          # an empty note set. Both regular blob modes are notes.
+          notes="$(mktemp -d "$RUNNER_TEMP/player-notes.XXXXXX")"
+          trap 'rm -rf -- "$notes"' EXIT
+          mkdir -p "$notes/changelog/unreleased"
+          git show "$GITHUB_SHA:changelog.txt" > "$notes/changelog.txt"
+          if ! git ls-tree -r -z "$GITHUB_SHA" -- changelog/unreleased > "$RUNNER_TEMP/player-note-list"; then
+            echo "::error::Could not list player notes (git ls-tree failed)." >&2
+            exit 1
+          fi
+          while IFS= read -r -d '' entry; do
+            [ -n "$entry" ] || continue
+            mode="${entry%%$'\t'*}"
+            path="${entry#*$'\t'}"
+            case "$path" in
+              changelog/unreleased/README.md | changelog/unreleased/.gitkeep) continue ;;
+              changelog/unreleased/*.txt) ;;
+              *) echo "::error::Unexpected player-note path: $path"; exit 1 ;;
+            esac
+            case "$mode" in
+              '100644 blob '* | '100755 blob '*) ;;
+              *) echo "::error::Player notes must be a regular file: $path"; exit 1 ;;
+            esac
+            mkdir -p "$notes/$(dirname "$path")"
+            git show "$GITHUB_SHA:$path" > "$notes/$path"
+          done < "$RUNNER_TEMP/player-note-list"
+          git checkout -B "$branch" "$head"
+          # Last refresh wins. finalize writes today in the configured timezone
+          # (America/Los_Angeles unless tools/release-metadata.json overrides it)
+          # into the newest changelog section and info.json. --date can override
+          # that day; this job does not pass one. When that version is already the
+          # newest committed section, the date is replaced in place and fragments
+          # are folded into it. Older sections stay as recorded.
+          python3 tools/release_metadata.py --notes-from "$notes"
+          python3 tools/package.py
+          python3 tools/validate_package.py --tag "v$(cat .github/version.txt)"
+          if git diff --quiet -- changelog.txt info.json changelog/unreleased; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- changelog.txt info.json
+          if [ -n "$(git ls-files -- changelog/unreleased)" ]; then
+            git add -u -- changelog/unreleased
+          fi
+          git commit -m 'chore: finalize player changelog metadata'
+          # A failed ls-remote must fail the job. Do not mask it with a pipe or cut.
+          main="$(read_main_tip)"
+          if [ "$main" != "$GITHUB_SHA" ]; then
+            echo "::notice::Main advanced. The newer main run will prepare its notes."
+            exit 0
+          fi
+          git push origin "HEAD:refs/heads/$branch"
+
+  publish:
+    needs: release
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      (needs.release.outputs.created == 'true' ||
+       (github.event_name == 'workflow_dispatch' && inputs.tag != ''))
+    permissions:
+      contents: write
+      pull-requests: read
+    uses: ./.github/workflows/publish.yml
+    with:
+      tag: ${{ inputs.tag || needs.release.outputs.tag }}
+    secrets:
+      FACTORIO_API_KEY: ${{ secrets.FACTORIO_API_KEY }}
