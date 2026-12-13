@@ -81,8 +81,6 @@ def render(history, version, notes, *, development=True):
     return header + notes + history
 
 
-# Shared with tools/release_metadata.py. Keep these aligned with Yuoki Engines'
-# tools/changelog.py so the release script can stay the same command.
 MAX_VERSION_COMPONENT = 65535
 
 

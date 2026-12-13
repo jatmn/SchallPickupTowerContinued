@@ -241,7 +241,7 @@ class ReleaseTests(unittest.TestCase):
         changelog = self.root / 'changelog.txt'
         info_path = self.root / 'info.json'
         committed = '2026-12-04'
-        # #84 opened 2026-11-08. Set that day on one older section, whatever date it had.
+        # Give an older section the simulated PR opening date.
         sections = changelog.read_text().split(SEPARATOR)
         self.assertGreaterEqual(len(sections), 3)
         older_lines = sections[2].splitlines(keepends=True)
@@ -267,7 +267,7 @@ class ReleaseTests(unittest.TestCase):
         bindir = Path(self.temp.name) / 'bin'
         bindir.mkdir()
         gh = bindir / 'gh'
-        # #84 opened 2026-11-08. The tagged merge is 2026-12-06 UTC. Neither day may land in the ZIP.
+        # Neither the PR opening date nor the merge date should replace the committed date.
         gh.write_text(textwrap.dedent(f"""\
             #!/bin/sh
             case "$2" in

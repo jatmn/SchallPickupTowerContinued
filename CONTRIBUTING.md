@@ -22,6 +22,6 @@ python3 tools/validate_package.py
 
 Before the Continued port lands, CI checks the unchanged 2.0.1 import, Lua syntax and its archive instead of applying Continued formatting and release validation. Once the port lands, run the headless scenarios in `tests/run.sh` for gameplay changes. Report the engine version and which checks ran. CI selects jobs from the full diff and reports a single required **CI result**. Resolve review conversations before merging. Main requires a PR and an up-to-date branch.
 
-## Repository tooling credits
+## Licensing
 
-The GitHub workflows, configuration, release and CI tooling and their tests are adapted from [Yuoki Industries Quinityn at 518bdfb](https://github.com/jatmn/yuoki-quinityn/tree/518bdfba95c6bc5ba57946ae264cbaf3042066c5), © 2026 jatmn and contributors, under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Adaptations to that tooling retain the same terms. Changes cover the mod ID, packaging, test fixtures, routing and first release. These development files are excluded from the installable ZIP. The mod retains its [original license](license.txt).
+The workflows, configuration, development tools and tests are © 2026 jatmn and contributors, licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The installable ZIP excludes these files. The mod retains its [original license](license.txt).

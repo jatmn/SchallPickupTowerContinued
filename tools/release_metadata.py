@@ -12,16 +12,14 @@ A later refresh overwrites that pending day. Older sections are copied through
 unchanged, and the published zip uses the committed files with no second date
 at merge time.
 
-Copy this file into another mod as-is. Override paths or the timezone with
-tools/release-metadata.json, or pass --config. Keys: timezone, info, changelog,
-notes, version_file, manifest. Values are paths inside the repository.
+Override paths or the timezone in tools/release-metadata.json or pass --config.
+Supported keys are timezone, info, changelog, notes, version_file and manifest.
+Paths are relative to the repository root.
 
-This repository assembles the note text with tools/release_notes.py. The stamp, the
-clock, and this command line match the jatz-distribution release tool. When the
-release version is already the newest committed section, a refresh stamps that
-section in place and folds fragments into it instead of prepending a duplicate.
-changelog/unreleased/README.md and .gitkeep are placeholders, not player notes.
-A newer version still prepends a section, matching Yuoki Engines.
+tools/release_notes.py assembles the notes. If the newest section already matches
+the release version, a refresh updates its date and folds in new fragments.
+A newer version gets a new section at the top. The workflow ignores README.md
+and .gitkeep in changelog/unreleased/.
 """
 import argparse
 from collections import namedtuple
