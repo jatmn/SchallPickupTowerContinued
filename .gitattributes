@@ -1,0 +1,13 @@
+/tests export-ignore
+/.gitattributes export-ignore
+/README.md export-ignore
+/tools export-ignore
+/docs export-ignore
+/changelog export-ignore
+/AGENTS.md export-ignore
+/CONTRIBUTING.md export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/.ruff.toml export-ignore
+/.stylua.toml export-ignore
+/.luacheckrc export-ignore
