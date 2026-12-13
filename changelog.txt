@@ -1,13 +1,21 @@
 ---------------------------------------------------------------------------------------------------
+Version: 2.1.0
+Date: 2026-12-13
+  Changes:
+    - Renamed the port to Schall Pickup Tower Continued. Disable the original mod before loading an existing save.
+    - Ported to Factorio 2.1.10 and later in the 2.1 series. Space Age is optional.
+    - Circuit requests now distinguish quality and stop at the requested quantity.
+  Optimisations:
+    - Spread large pickups over multiple ticks using a shared, configurable stack budget.
+    - Pair each chest with its radar and show range overlays only to active viewers.
+  Bugfixes:
+    - Preserve leftovers, equipment, spoilage and item data during partial transfers.
+    - Repair incomplete towers when loading a previous version and leave unrelated radars alone.
+---------------------------------------------------------------------------------------------------
 Version: 2.0.1
 Date: 2024.12.15
   Features:
     - Options on pickup range visualization colour is now using 2.0 "color-setting".
-  Optimisations:
-    - Improved library code.
----------------------------------------------------------------------------------------------------
-Version: 1.1.1
-Date: 2024.12.15
   Optimisations:
     - Improved library code.
 ---------------------------------------------------------------------------------------------------
@@ -19,6 +27,11 @@ Date: 2024.12.01
     - Adjusted prototypes and function calls to base game 2.0.7 standard.
     - Rewritten library code, to handle the changed 2.0.7 prototype definitions.
     - Renamed settings for better mod compatibility.
+---------------------------------------------------------------------------------------------------
+Version: 1.1.1
+Date: 2024.12.15
+  Optimisations:
+    - Improved library code.
 ---------------------------------------------------------------------------------------------------
 Version: 1.1.0
 Date: 2020.12.07
@@ -32,34 +45,17 @@ Date: 2020.11.20
   Optimisations:
     - Minor code refactoring.
 ---------------------------------------------------------------------------------------------------
-Version: 0.18.4
-Date: 2020.11.20
-  Optimisations:
-    - Minor code refactoring.
----------------------------------------------------------------------------------------------------
-Version: 0.17.10
-Date: 2020.11.20
-  Optimisations:
-    - Minor code refactoring.
----------------------------------------------------------------------------------------------------
 Version: 1.0.0
 Date: 2020.09.10
   Features:
     - Updated to 1.0.
 ---------------------------------------------------------------------------------------------------
-Version: 0.18.3
-Date: 2020.09.10
-  Features:
-    - Options on pickup range visualization colour.
-  Changes:
-    - Changed prototypes of both upper part (radar) and lower part (chest).
-    - Upper part (radar) can be selected, to show pickup scanning progress.
-    - Tech prerequiste now requires military science pack tech.
-  Bugfixes:
-    - Fixed power connection can be done to any tile of the pickup tower.  (was only lower half.)
-    - Upgrade planner is now considered as special item.
+Version: 0.18.4
+Date: 2020.11.20
+  Optimisations:
+    - Minor code refactoring.
 ---------------------------------------------------------------------------------------------------
-Version: 0.17.9
+Version: 0.18.3
 Date: 2020.09.10
   Features:
     - Options on pickup range visualization colour.
@@ -87,6 +83,35 @@ Date: 2020.08.13
   Changes:
     - Renamed settings for better consistency.
 ---------------------------------------------------------------------------------------------------
+Version: 0.18.1
+Date: 2020.04.02
+  Locale:
+    - Pickup tower description is generated from stats directly.  (was using hard-coded strings.)
+---------------------------------------------------------------------------------------------------
+Version: 0.18.0
+Date: 2020.02.04
+  Features:
+    - Updated to 0.18.
+  Graphics:
+    - Upgraded mipmap icons to size 128.
+---------------------------------------------------------------------------------------------------
+Version: 0.17.10
+Date: 2020.11.20
+  Optimisations:
+    - Minor code refactoring.
+---------------------------------------------------------------------------------------------------
+Version: 0.17.9
+Date: 2020.09.10
+  Features:
+    - Options on pickup range visualization colour.
+  Changes:
+    - Changed prototypes of both upper part (radar) and lower part (chest).
+    - Upper part (radar) can be selected, to show pickup scanning progress.
+    - Tech prerequiste now requires military science pack tech.
+  Bugfixes:
+    - Fixed power connection can be done to any tile of the pickup tower.  (was only lower half.)
+    - Upgrade planner is now considered as special item.
+---------------------------------------------------------------------------------------------------
 Version: 0.17.8
 Date: 2020.08.13
   Graphics:
@@ -100,22 +125,10 @@ Date: 2020.08.13
   Changes:
     - Renamed settings for better consistency.
 ---------------------------------------------------------------------------------------------------
-Version: 0.18.1
-Date: 2020.04.02
-  Locale:
-    - Pickup tower description is generated from stats directly.  (was using hard-coded strings.)
----------------------------------------------------------------------------------------------------
 Version: 0.17.7
 Date: 2020.04.02
   Locale:
     - Pickup tower description is generated from stats directly.  (was using hard-coded strings.)
----------------------------------------------------------------------------------------------------
-Version: 0.18.0
-Date: 2020.02.04
-  Features:
-    - Updated to 0.18.
-  Graphics:
-    - Upgraded mipmap icons to size 128.
 ---------------------------------------------------------------------------------------------------
 Version: 0.17.6
 Date: 2020.01.19

@@ -1,151 +1,195 @@
-local PTlib = require("lib.PTlib")
-local cfg2 = require("config.config-2")
-local PTrender = require("lib.PTrender")
-
-
-
-local function add_PT(e)
-  local entity = e.entity or e.created_entity
-  if not entity or not entity.valid or not entity.name:match(cfg2.PT_ptrn) or entity.name:match(cfg2.PT_upper_ptrn) then return end
-  local player
-  if e.player_index then
-    player = game.players[e.player_index]
-  elseif e.created_entity and e.created_entity.last_user then
-    player = e.created_entity.last_user
-  end
-  PTrender.add_rectangle(entity, player)
-  local surface = entity.surface
-  local position = entity.position
-  position.y = position.y + 0.01
-  local force = entity.force
-  local chest = entity
-  local tower = surface.create_entity({name = entity.name..cfg2.PT_upper_suffix, quality = entity.quality, position = position, force = force}) -- force = "neutral"
-  tower.destructible = false
+local pickup = require("scripts.pickup")
+local ranges = require("scripts.ranges")
+local events = defines.events
+local bases, uppers, names = {}, {}, {}
+local base_filters, radar_filters, all_filters = {}, {}, {}
+for _, t in ipairs(require("towers")) do
+  bases[t.name], uppers[t.radar] = t, t
+  names[#names + 1] = t.name
+  names[#names + 1] = t.radar
+  base_filters[#base_filters + 1] = { filter = "name", name = t.name }
+  radar_filters[#radar_filters + 1] = { filter = "name", name = t.radar }
+  all_filters[#all_filters + 1] = base_filters[#base_filters]
+  all_filters[#all_filters + 1] = radar_filters[#radar_filters]
 end
 
-local function remove_PT(e)
-  local entity = e.entity
-  if not entity or not entity.valid or not entity.name:match(cfg2.PT_ptrn) then return end
-  PTrender.remove_rectangle(entity)
-  local surface = entity.surface
-  local position = entity.position
-  local search_results = surface.find_entities_filtered{area = PTlib.box_area(position, 0.5), type = "radar"}
-  -- PTlib.debugprint(" "..#search_results.." related entities removed.")
-  for _, v in pairs(search_results) do
-    -- PTlib.debugprint("  "..v.name)
-    v.destroy()
+local function forget(tower)
+  storage.towers[tower.id] = nil
+  storage.by_radar[tower.radar_id] = nil
+  storage.destroyed[tower.base_registration] = nil
+  storage.destroyed[tower.radar_registration] = nil
+  ranges.remove(tower)
+  if tower.radar.valid then
+    tower.radar.destroy()
   end
 end
 
-local function pickup_items(e)
-  local radar = e.radar
-  if not radar or not radar.valid or not radar.name:match(cfg2.PT_ptrn) then return end
-  local surface = radar.surface
-  local position = radar.position
-  local pickupradius = tonumber(radar.name:match(cfg2.PT_upper_radius_ptrn))
-  -- PTlib.debugprint("Tower " .. radar.unit_number .. " has radius " .. pickupradius)
-  -- Look for chest
-  local search_results = surface.find_entities_filtered{area = PTlib.box_area(position, 0.5), type = "container"}
-  if #search_results < 1 then return end
-  local inv = search_results[1].get_inventory(cfg2.idx_inv_chest)
-  local i = #inv
-  -- Use signals to determine limited mode and filters
-  -- local signals = search_results[1].get_merged_signals(defines.circuit_connector_id.container)
-  local signals = search_results[1].get_signals(defines.wire_connector_id.circuit_red, defines.wire_connector_id.circuit_green)
-  local unlimitedmode = true
-  local filters = {}
-  if signals then
-    unlimitedmode = false
-    for _, v in pairs(signals) do
-      filters[v.signal.name] = v.count
-    end
+local function attach(chest)
+  if not chest.valid or storage.towers[chest.unit_number] then
+    return
   end
-  -- Search for items on ground
-  local itemproto = prototypes.item   -- game.item_prototypes
-  local item_cnt = {}
-  local totalcnt = 0
-  for _, enty in pairs(surface.find_entities_filtered{area = PTlib.box_area(position, pickupradius), type = "item-entity"}) do
-    local stack = enty.stack
-    local suc_insert = 0
-    if PTlib.filter_allow(unlimitedmode, filters, stack.name) then
-      if stack.grid or stack.is_blueprint or stack.is_blueprint_book or stack.is_armor or stack.is_item_with_inventory or stack.is_item_with_entity_data or stack.is_deconstruction_item or stack.is_upgrade_item then
-        while i > 0 and inv[i].valid_for_read do i = i-1 end
-        -- if i > 1 then suc_insert = inv[i].set_stack(stack) end
-        if i > 1 and inv[i].set_stack(stack) then suc_insert = 1 end
-      -- elseif stack.durability then
-      --   suc_insert = inv.insert({name=stack.name, quality = stack.quality, durability=stack.durability})
-      -- elseif stack.type=="ammo" then
-      --   suc_insert = inv.insert({name=stack.name, quality = stack.quality, ammo=stack.ammo})
+  local spec = bases[chest.name]
+  local surface, pos = chest.surface, chest.position
+  -- Adopt a matching legacy radar (old saves offset it by 0.01 tiles).
+  local radar
+  for _, candidate in pairs(surface.find_entities_filtered({ name = spec.radar, position = pos })) do
+    if not storage.by_radar[candidate.unit_number] then
+      if not radar and candidate.quality == chest.quality then
+        radar = candidate
       else
-        suc_insert = inv.insert(stack)
-      end
-      if suc_insert > 0 then
-        totalcnt = totalcnt + suc_insert
-        -- counts_add(item_cnt, stack.name, suc_insert)
-        PTlib.counts_2D_add(item_cnt, stack.name, stack.quality.name, suc_insert)
-        PTlib.filter_update(unlimitedmode, filters, stack.name, suc_insert)
-        stack.clear()
+        candidate.destroy()
       end
     end
   end
-  for v in PTlib.pairs_2D_sorted(item_cnt, PTlib.compare_value_desc) do
-    position.y = position.y + 0.5
-    PTlib.create_flying_text_item_force(surface, position, itemproto[v[1]], v[2], v[3], inv, radar.force)
-    -- PTlib.debugprint("  Picked up " .. totalcnt .. " items.")
+  if radar then
+    if radar.force_index ~= chest.force_index then
+      radar.force = chest.force
+    end
+  else
+    radar = surface.create_entity({ name = spec.radar, position = pos, force = chest.force, quality = chest.quality })
+  end
+  if not radar then
+    log("Could not create " .. spec.radar .. " on " .. surface.name .. " at " .. serpent.line(pos))
+    return
+  end
+  radar.destructible = false
+  local tower = {
+    chest = chest,
+    radar = radar,
+    radius = spec.radius,
+    id = chest.unit_number,
+    radar_id = radar.unit_number,
+    base_registration = script.register_on_object_destroyed(chest),
+    radar_registration = script.register_on_object_destroyed(radar),
+  }
+  storage.towers[tower.id] = tower
+  storage.by_radar[tower.radar_id] = tower
+  storage.destroyed[tower.base_registration] = tower
+  storage.destroyed[tower.radar_registration] = tower
+  ranges.add(tower)
+end
+
+local function rebuild_surface(surface)
+  local entities = surface.find_entities_filtered({ name = names })
+  for _, entity in pairs(entities) do
+    if entity.valid and bases[entity.name] then
+      attach(entity)
+    end
+  end
+  for _, entity in pairs(entities) do
+    if entity.valid and uppers[entity.name] and not storage.by_radar[entity.unit_number] then
+      entity.destroy()
+    end
   end
 end
 
-
-local function configuration_changed()
-  PTrender.update_legacy()
+local function rebuild()
+  storage.towers, storage.by_radar, storage.destroyed, storage.views = {}, {}, {}, {}
+  storage.queue = nil
+  script.on_event(events.on_tick, nil)
+  for _, surface in pairs(game.surfaces) do
+    rebuild_surface(surface)
+  end
+  ranges.reset()
 end
 
-local function runtime_mod_setting_changed(e)
-  if e.setting:match(cfg2.mod_prefix_ptrn) then PTrender.init() end
-  if e.setting == cfg2.mod_prefix .. "range-force-disable" and settings.global[e.setting].value then
-    PTrender.clear_rendering()
+script.on_init(rebuild)
+script.on_configuration_changed(rebuild)
+script.on_load(pickup.resume)
+script.on_event(events.on_surface_imported, function(e)
+  rebuild_surface(game.get_surface(e.surface_index))
+end)
+
+local function built(e)
+  attach(e.entity)
+end
+
+local function removed(e)
+  if not e.entity.valid then
+    return
+  end
+  local tower = storage.towers[e.entity.unit_number]
+  if tower then
+    forget(tower)
   end
 end
 
-local function sector_scanned(e)
-  pickup_items(e)
+for _, event in ipairs({
+  events.on_built_entity,
+  events.on_robot_built_entity,
+  events.on_space_platform_built_entity,
+  events.script_raised_built,
+  events.script_raised_revive,
+}) do
+  script.on_event(event, built, base_filters)
+end
+for _, event in ipairs({
+  events.on_player_mined_entity,
+  events.on_robot_mined_entity,
+  events.on_space_platform_mined_entity,
+  events.on_entity_died,
+  events.script_raised_destroy,
+}) do
+  script.on_event(event, removed, base_filters)
 end
 
-local function built_entity(e)
-  add_PT(e)
-end
+script.on_event(events.on_entity_cloned, function(e)
+  local entity = e.destination
+  if not entity.valid then
+    return
+  end
+  -- Area cloning may copy both halves, in either order. The new chest owns its own radar.
+  if bases[entity.name] then
+    attach(entity)
+  else
+    entity.destroy()
+  end
+end, all_filters)
 
-local function mined_entity(e)
-  remove_PT(e)
-end
+script.on_event(events.script_raised_teleported, function(e)
+  removed(e)
+  attach(e.entity)
+end, base_filters)
 
-local function entity_died(e)
-  remove_PT(e)
-end
+-- Also covers silent script destruction, chunk deletion and surface clearing.
+script.on_event(events.on_object_destroyed, function(e)
+  local tower = storage.destroyed[e.registration_number]
+  if not tower then
+    return
+  end
+  forget(tower)
+  if tower.chest.valid then
+    attach(tower.chest)
+  end
+end)
 
-local function selected_entity_changed(e)
-  local player = game.players[e.player_index]
-  -- local last = e.last_entity
-  PTrender.selection_changed(player)
-end
+script.on_event(events.on_sector_scanned, function(e)
+  local radar = e.radar
+  if not radar.valid then
+    return
+  end
+  local tower = storage.by_radar[radar.unit_number]
+  if tower and tower.chest.valid then
+    pickup.enqueue(tower)
+  end
+end, radar_filters)
 
-local function player_cursor_stack_changed(e)
-  local player = game.players[e.player_index]
-  PTrender.cursor_changed(player)
-end
-
-
-
-script.on_configuration_changed(                                        configuration_changed)
-script.on_event(defines.events.on_runtime_mod_setting_changed,          runtime_mod_setting_changed)
-script.on_event(defines.events.on_sector_scanned,                       sector_scanned, cfg2.PT_upper_filter)
-script.on_event({defines.events.on_built_entity,
-                 defines.events.on_robot_built_entity,
-                 defines.events.script_raised_built,
-                 defines.events.script_raised_revive},                  built_entity)
-script.on_event({defines.events.on_player_mined_entity,
-                 defines.events.on_robot_mined_entity},                 mined_entity)
-script.on_event({defines.events.on_entity_died,
-                 defines.events.script_raised_destroy},                 entity_died)
-script.on_event(defines.events.on_selected_entity_changed,              selected_entity_changed)
-script.on_event(defines.events.on_player_cursor_stack_changed,          player_cursor_stack_changed)
+script.on_event({
+  events.on_player_cursor_stack_changed,
+  events.on_player_changed_surface,
+  events.on_player_changed_force,
+  events.on_player_joined_game,
+}, function(e)
+  ranges.refresh(game.get_player(e.player_index))
+end)
+script.on_event({ events.on_player_left_game, events.on_player_removed }, function(e)
+  ranges.clear(e.player_index)
+end)
+script.on_event(events.on_forces_merged, ranges.reset)
+script.on_event(events.on_runtime_mod_setting_changed, function(e)
+  if e.setting == "Schall-PT-range-force-disable" then
+    ranges.reset()
+  elseif e.setting == "Schall-PT-range-show" then
+    ranges.refresh(game.get_player(e.player_index))
+  end
+end)
